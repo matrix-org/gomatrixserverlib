@@ -95,8 +95,8 @@ func VerifyEventSignatures(ctx context.Context, e PDU, verifier JSONVerifier, us
 			}
 		}
 
-		// For invites, the invited server should have signed the event.
-		if membership == spec.Invite {
+		// MSC4600: For invites, the invited server should have signed the event.
+		if membership == spec.Invite && verImpl.EnforceInviteRecipientSignatures() {
 			switch e.Version() {
 			case RoomVersionPseudoIDs:
 				needed[spec.ServerName(*e.StateKey())] = struct{}{}

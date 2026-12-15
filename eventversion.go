@@ -39,6 +39,7 @@ type IRoomVersion interface {
 	DomainlessRoomIDs() bool
 	PrivilegedCreators() bool
 	StateDAGs() bool
+	EnforceInviteRecipientSignatures() bool
 	// returns true if this room version requires a "creator" field
 	// in the m.room.create event content (room versions 1–10). The field
 	// was removed in room version 11, where the creator is instead derived from
@@ -468,6 +469,29 @@ var roomVersionMeta = map[RoomVersion]IRoomVersion{
 		privilegedCreators:                     true,
 		stateDAGs:                              true,
 	},
+	"org.continuwuity.msc4600": RoomVersionImpl{
+		ver:                                    RoomVersionV12,
+		stateResAlgorithm:                      StateResV2_1,
+		eventFormat:                            EventFormatV2,
+		eventIDFormat:                          EventIDFormatV3,
+		redactionAlgorithm:                     redactEventJSONV5,
+		signatureValidityCheckFunc:             StrictValiditySignatureCheck,
+		canonicalJSONCheck:                     verifyEnforcedCanonicalJSON,
+		checkPowerLevelEvent:                   checkPowerLevelEventV3,
+		restrictedJoinServernameFunc:           extractAuthorisedViaServerName,
+		checkRestrictedJoin:                    checkRestrictedJoin,
+		parsePowerLevelsFunc:                   parseIntegerPowerLevels,
+		checkKnockingAllowedFunc:               checkKnocking,
+		checkRestrictedJoinAllowedFunc:         allowRestrictedJoins,
+		checkCreateEvent:                       checkCreateEventV3,
+		strictEventByteLimits:                  true,
+		newEventFromUntrustedJSONFunc:          newEventFromUntrustedJSONV3,
+		newEventFromTrustedJSONFunc:            newEventFromTrustedJSONV3,
+		newEventFromTrustedJSONWithEventIDFunc: newEventFromTrustedJSONWithEventIDV3,
+		domainlessRoomID:                       true,
+		privilegedCreators:                     true,
+		enforceInviteRecipientSignatures:       true,
+	},
 }
 
 // RoomVersions returns information about room versions currently
@@ -561,12 +585,14 @@ type RoomVersionImpl struct {
 	// field length limits are in bytes rather than Unicode codepoints
 	strictEventByteLimits bool
 	// Events form two graphs, a state DAG and an event DAG.
-	stateDAGs                      bool
-	checkRestrictedJoin            func(ctx context.Context, localServerName spec.ServerName, roomQuerier RestrictedRoomJoinQuerier, roomID spec.RoomID, senderID spec.SenderID, privilegedCreators bool) (string, error)
-	restrictedJoinServernameFunc   func(content []byte) (spec.ServerName, error)
-	checkRestrictedJoinAllowedFunc func() error
-	checkKnockingAllowedFunc       func(roomVer, sender, target, joinRule, prevMembership string) error
-	checkCreateEvent               func(e PDU, sender spec.UserID, knownRoomVersion KnownRoomVersionFunc) error
+	stateDAGs bool
+	// Invites must be signed by their recipient to be accepted into the room's DAG.
+	enforceInviteRecipientSignatures bool
+	checkRestrictedJoin              func(ctx context.Context, localServerName spec.ServerName, roomQuerier RestrictedRoomJoinQuerier, roomID spec.RoomID, senderID spec.SenderID, privilegedCreators bool) (string, error)
+	restrictedJoinServernameFunc     func(content []byte) (spec.ServerName, error)
+	checkRestrictedJoinAllowedFunc   func() error
+	checkKnockingAllowedFunc         func(roomVer, sender, target, joinRule, prevMembership string) error
+	checkCreateEvent                 func(e PDU, sender spec.UserID, knownRoomVersion KnownRoomVersionFunc) error
 
 	newEventFromUntrustedJSONFunc          func(eventJSON []byte, roomVersion IRoomVersion) (result PDU, err error)
 	newEventFromTrustedJSONFunc            func(eventJSON []byte, redacted bool, roomVersion IRoomVersion) (result PDU, err error)
@@ -587,6 +613,10 @@ func (v RoomVersionImpl) DomainlessRoomIDs() bool {
 
 func (v RoomVersionImpl) StateDAGs() bool {
 	return v.stateDAGs
+}
+
+func (v RoomVersionImpl) EnforceInviteRecipientSignatures() bool {
+	return v.enforceInviteRecipientSignatures
 }
 
 func (v RoomVersionImpl) PrivilegedCreators() bool {
